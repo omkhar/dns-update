@@ -76,9 +76,6 @@ The remaining RPM spec is package source, not a documentation surface.
 ## Supported interface scope
 
 Read `docs/FUNCTIONS.md` for the supported operator and maintainer interface.
-Read `docs/user-interface.json` for the code-to-documentation map.
-The map covers flags, environment variables, config fields, modes, and exit codes.
-It also covers behavior, limitations, schedulers, installers, and maintainer helpers.
 
 Internal Go identifiers are not a public API.
 The supported interface excludes internal test scripts and sourced shell libraries.
