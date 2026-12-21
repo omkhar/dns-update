@@ -78,6 +78,10 @@
     {
       "path": "docs/runtime-versions.json",
       "reason": "This machine-readable contract records runtime pins."
+    },
+    {
+      "path": "docs/user-interface.json",
+      "reason": "This machine-readable contract maps code to documentation."
     }
   ],
   "verbatim": [
