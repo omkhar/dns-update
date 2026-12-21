@@ -18,6 +18,7 @@
     "github/codeql-action/upload-sarif",
     "google/osv-scanner-action/osv-reporter-action",
     "google/osv-scanner-action/osv-scanner-action",
+    "omkhar/slopgate",
     "ossf/scorecard-action",
     "zizmorcore/zizmor-action"
   ],
