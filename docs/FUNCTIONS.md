@@ -62,7 +62,9 @@ Delete mode verifies that each selected family is absent.
 
 Use `-dry-run` to print the planned operations.
 Dry-run mode does not send a provider mutation.
-It still loads config, validates local files, probes, and reads provider state.
+It still loads config, validates local files, and reads provider state.
+A reconcile or force-push dry run also runs the egress probes.
+A delete dry run does not run the egress probes.
 You can combine `-dry-run` with reconcile, delete, or force-push mode.
 
 ## Force-push mode
