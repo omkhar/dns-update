@@ -589,6 +589,10 @@
   ],
   "internal_helpers": [
     {
+      "path": "packaging/apt-get-retry.sh",
+      "reason": "CI and the packaging commands call this internal apt wrapper."
+    },
+    {
       "path": "packaging/lib.sh",
       "reason": "Supported packaging commands source this internal library."
     },

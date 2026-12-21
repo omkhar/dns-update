@@ -489,12 +489,20 @@ macOS and Windows release archives also include native scheduler helpers under:
 ### Automatic build releases
 
 The `Build Binaries` workflow publishes a GitHub pre-release named
-`build-<version>` for each push to `main` that changes a shipped input: Go
-code, `go.mod`, `go.sum`, `debian/`, `packaging/`, `deploy/`, the man page, or
-the sample config and token files. Dependabot Go module updates therefore cut a
-new build. A weekly run rebuilds `main` when the Go toolchain that
-`actions/setup-go` resolves differs from the `Go toolchain:` line of the newest
-build release, so Go standard-library fixes ship without a repository change.
+`build-<version>` for each push to `main` that changes a shipped input.
+The shipped inputs are these:
+
+- Go code, `go.mod`, and `go.sum`
+- `debian/`, `packaging/`, and `deploy/`
+- The man page
+- The sample config and token files
+
+Dependabot Go module updates therefore cut a new build.
+A weekly run compares two Go toolchains.
+The first is the toolchain that `actions/setup-go` resolves.
+The second is the `Go toolchain:` line of the newest build release.
+If they differ, the run rebuilds `main`.
+Go standard-library fixes then ship without a repository change.
 The workflow runs `go vet ./...` and `go test ./...` before it publishes.
 
 The version has the form `<upstream>+git<YYYYMMDDHHMM>.g<commit>`, for example
@@ -526,9 +534,9 @@ omkhar/dns-update	dns-update	0	dns-update.timer
 ```
 
 `dns-update.service` is a oneshot unit that is inactive between runs, so the
-health check uses the timer. The package does not enable the timer; enable it
-once with `systemctl enable --now dns-update.timer` after you create the config
-and token files. A new package takes effect at the next timer run.
+health check uses the timer. The package does not enable the timer.
+Create the config and token files.
+Then enable the timer once with `systemctl enable --now dns-update.timer`. A new package takes effect at the next timer run.
 
 ## Release Notes
 
