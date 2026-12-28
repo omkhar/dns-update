@@ -5,12 +5,11 @@ updates:
     directory: /
     target-branch: main
     schedule:
-      interval: weekly
-      day: monday
+      interval: daily
       time: "09:00"
       timezone: America/Toronto
     cooldown:
-      default-days: 7
+      default-days: 5
     labels:
       - dependencies
       - go
@@ -25,12 +24,11 @@ updates:
     directory: /
     target-branch: main
     schedule:
-      interval: weekly
-      day: monday
+      interval: daily
       time: "09:30"
       timezone: America/Toronto
     cooldown:
-      default-days: 7
+      default-days: 5
     labels:
       - dependencies
       - github-actions
