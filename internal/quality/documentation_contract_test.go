@@ -17,7 +17,7 @@ type pinnedContainer struct {
 }
 
 // runtimeManifest does not copy values that Dependabot changes. go.mod holds
-// the Go version, and each workflow "uses:" line holds its action commit SHA.
+// the Go version, and each "uses:" line holds its action commit SHA.
 // The tests read those values from their source files.
 type runtimeManifest struct {
 	Runners    []string                   `json:"runners"`
@@ -154,6 +154,34 @@ func TestWorkflowActionsRejectUnpinnedReference(t *testing.T) {
 `
 	if _, err := workflowActions(workflow); err == nil {
 		t.Fatal("workflowActions accepted a tag-based action reference")
+	}
+}
+
+func TestWorkflowActionsReadCompositeActions(t *testing.T) {
+	sha := strings.Repeat("a", 40)
+	action := "runs:\n  using: composite\n  steps:\n    - uses: actions/checkout@" + sha + "  # v7.0.1\n"
+	actions, err := workflowActions(action)
+	if err != nil || len(actions) != 1 || actions[0] != (workflowAction{name: "actions/checkout", sha: sha}) {
+		t.Fatalf("workflowActions() = %+v, %v, want only actions/checkout at %s", actions, err, sha)
+	}
+	if _, err := workflowActions(strings.Replace(action, sha, "v7", 1)); err == nil {
+		t.Fatal("workflowActions accepted a tag-based reference in a composite action")
+	}
+	install := "runs:\n  steps:\n    - run: go install golang.org/x/vuln/cmd/govulncheck@latest\n"
+	if _, err := workflowTools(install); err == nil {
+		t.Fatal("workflowTools accepted a noncanonical tool installation in a composite action")
+	}
+}
+
+func TestWorkflowActionsRequireRepositoryActionToExist(t *testing.T) {
+	workflow := "jobs:\n  test:\n    steps:\n      - uses: $/.github/actions/slopgate\n"
+	if actions, err := workflowActions(workflow); err != nil || len(actions) != 0 {
+		t.Fatalf("workflowActions() = %+v, %v, want no external action", actions, err)
+	}
+	for _, reference := range []string{"$/.github/actions/missing", "$/.github/actions/../slopgate", "$/slopgate"} {
+		if _, err := workflowActions(strings.Replace(workflow, "$/.github/actions/slopgate", reference, 1)); err == nil {
+			t.Errorf("workflowActions accepted %s", reference)
+		}
 	}
 }
 
@@ -679,7 +707,6 @@ func TestRuntimeManifestMatchesRepository(t *testing.T) {
 		t.Fatalf("go.mod has an invalid Go version %q", goVersion)
 	}
 
-	workflowRoot := filepath.Join(root, ".github", "workflows")
 	documentedActions := make(map[string]bool, len(manifest.Actions))
 	for _, action := range manifest.Actions {
 		documentedActions[action] = true
@@ -693,10 +720,7 @@ func TestRuntimeManifestMatchesRepository(t *testing.T) {
 		allowedRunners[runner] = true
 	}
 	seenRunners := make(map[string]bool)
-	err = filepath.WalkDir(workflowRoot, func(path string, entry os.DirEntry, walkErr error) error {
-		if walkErr != nil || entry.IsDir() {
-			return walkErr
-		}
+	for _, path := range workflowRuntimeFiles(t, root) {
 		content := mustReadContractPath(t, path)
 		workflowContent.WriteString(content)
 		workflowContent.WriteByte('\n')
@@ -741,10 +765,6 @@ func TestRuntimeManifestMatchesRepository(t *testing.T) {
 			}
 			seenRunners[runner] = true
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 	if err := validateWorkflowActionPins(workflowPins); err != nil {
 		t.Error(err)
@@ -981,6 +1001,10 @@ func workflowMappings(content string) ([]workflowMapping, error) {
 			path = append(path, frame.key)
 		}
 		path = append(path, key)
+		if path[0] == "runs" {
+			// The steps of a composite action obey the rules for the steps of a job.
+			path = append([]string{"jobs"}, path...)
+		}
 		mappings = append(mappings, workflowMapping{
 			number:   line.number,
 			indent:   line.indent,
@@ -1060,6 +1084,8 @@ type workflowAction struct {
 	sha  string
 }
 
+var repositoryActionReference = regexp.MustCompile(`^\$/\.github/actions/([a-z0-9-]+)$`)
+
 func workflowActions(content string) ([]workflowAction, error) {
 	mappings, err := workflowMappings(content)
 	if err != nil {
@@ -1079,6 +1105,13 @@ func workflowActions(content string) ([]workflowAction, error) {
 			return nil, fmt.Errorf("line %d uses an escaped action reference", mapping.number)
 		}
 		if strings.HasPrefix(reference, "./") {
+			continue
+		}
+		if match := repositoryActionReference.FindStringSubmatch(reference); match != nil {
+			// The runtime manifest test reads the pins in this action.
+			if _, err := os.Stat(filepath.Join("..", "..", ".github", "actions", match[1], "action.yml")); err != nil {
+				return nil, fmt.Errorf("line %d uses an action that this repository does not have: %w", mapping.number, err)
+			}
 			continue
 		}
 		separator := strings.LastIndexByte(reference, '@')
@@ -1601,6 +1634,24 @@ func workflowScalar(value string) string {
 		value = value[1 : len(value)-1]
 	}
 	return value
+}
+
+// workflowRuntimeFiles lists the workflows and the composite actions that hold pins for them.
+func workflowRuntimeFiles(t *testing.T, root string) []string {
+	t.Helper()
+	var paths []string
+	for _, folder := range []string{"workflows", "actions"} {
+		err := filepath.WalkDir(filepath.Join(root, ".github", folder), func(path string, entry os.DirEntry, walkErr error) error {
+			if walkErr == nil && !entry.IsDir() {
+				paths = append(paths, path)
+			}
+			return walkErr
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return paths
 }
 
 func mustReadContractFile(t *testing.T, root, relative string) string {

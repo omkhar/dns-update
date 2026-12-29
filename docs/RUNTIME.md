@@ -37,9 +37,9 @@ The repository does not specify the ShellCheck version.
 
 See `docs/runtime-versions.json` for the action names, runner labels, container
 names, container digests, and tool versions.
-Repository tests compare that file with all workflow files.
+Repository tests compare that file with all workflow files and composite actions.
 The file does not copy values that Dependabot changes.
-The tests read each action commit SHA from its workflow `uses:` line.
+The tests read each action commit SHA from its `uses:` line.
 All actions from one repository must use the same commit SHA.
 
 The scheduled systemd drift job uses floating container tags.
