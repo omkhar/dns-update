@@ -182,17 +182,8 @@ func TestWorkflowActionPins(t *testing.T) {
 	}
 	found := make(map[string]int, len(actions))
 	currentPins := make(map[string]string, len(actions))
-	workflowDir := filepath.Join(repoRoot(t), ".github", "workflows")
 
-	entries, err := os.ReadDir(workflowDir)
-	if err != nil {
-		t.Fatalf("os.ReadDir(%s) error = %v", workflowDir, err)
-	}
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".yml" {
-			continue
-		}
-		path := filepath.Join(workflowDir, entry.Name())
+	for _, path := range workflowRuntimeFiles(t, repoRoot(t)) {
 		content, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatalf("os.ReadFile(%s) error = %v", path, err)
@@ -205,7 +196,7 @@ func TestWorkflowActionPins(t *testing.T) {
 				}
 				found[action]++
 				if err != nil {
-					t.Errorf("%s:%d action %s %v", entry.Name(), lineNumber+1, action, err)
+					t.Errorf("%s:%d action %s %v", path, lineNumber+1, action, err)
 					continue
 				}
 				currentPins[action] = pin

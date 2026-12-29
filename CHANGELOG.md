@@ -11,6 +11,8 @@ All notable public releases of `dns-update` are documented in this file.
   `release-puller`.
 - Adds a `DEB_PACKAGE_VERSION` override to `packaging/build-deb.sh` for the
   direct `dpkg-deb` path. Tagged release packages do not change.
+- Moves the pins of the `slopgate` check to `.github/actions/slopgate/action.yml`
+  and changes slopgate to 2.1.0.
 
 ## 1.4.4 - 2026-07-01
 

@@ -4,3 +4,6 @@ extends: default
 rules:
   line-length:
     max: 100
+    # The daily audit of slopgate compares this file with its template.
+    ignore: |
+      /.github/actions/slopgate/action.yml
