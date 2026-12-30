@@ -37,15 +37,6 @@ updates:
     commit-message:
       prefix: deps(actions)
     groups:
-      # Pins that a workflow file must hold. A person merges their updates.
-      workflow-files:
-        patterns:
-          - "actions/attest*"
-          - actions/checkout
-          - actions/upload-artifact
-          - anchore/sbom-action
-          - "github/codeql-action*"
-          - ossf/scorecard-action
       github-actions:
         patterns:
           - "*"

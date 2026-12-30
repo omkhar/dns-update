@@ -402,6 +402,28 @@ func TestWorkflowGoSetupChecksRepositoryAction(t *testing.T) {
 	}
 }
 
+// TestWorkflowFilesHoldNoExternalAction keeps each pin in .github/actions.
+// The token of a job cannot merge a change to a workflow file.
+func TestWorkflowFilesHoldNoExternalAction(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join(repoRoot(t), ".github", "workflows", "*"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("found %d workflow files, error = %v", len(files), err)
+	}
+	for _, file := range files {
+		actions, err := workflowActions(mustReadContractPath(t, file))
+		if err != nil {
+			t.Errorf("%s: %v", filepath.Base(file), err)
+		}
+		for _, action := range actions {
+			t.Errorf("%s uses %s directly, want an action in .github/actions", filepath.Base(file), action.name)
+		}
+	}
+	checkout := mustReadContractFile(t, repoRoot(t), ".github/actions/checkout/action.yml")
+	if !strings.Contains(checkout, "        persist-credentials: false") {
+		t.Error("checkout action does not set persist-credentials to false")
+	}
+}
+
 // TestDependabotMergeStartsMainWorkflows checks the job that takes the place of a push.
 // A merge with the token of a job starts no push workflow.
 func TestDependabotMergeStartsMainWorkflows(t *testing.T) {
@@ -455,6 +477,13 @@ func TestDependabotMergeStartsMainWorkflows(t *testing.T) {
 		if !ok {
 			t.Errorf("%s has a path filter that dependabot-auto-merge.yml does not know", name)
 			continue
+		}
+		if name == "build-binaries.yml" {
+			for _, match := range regexp.MustCompile(`uses: \$/(\.github/actions/[a-z-]+)`).FindAllStringSubmatch(content, -1) {
+				if !strings.Contains(push[1], "- "+match[1]+"/**\n") {
+					t.Errorf("a push that changes %s does not start %s, which uses it", match[1], name)
+				}
+			}
 		}
 		for _, entry := range strings.Split(strings.TrimSpace(push[1]), "\n") {
 			glob := strings.Trim(strings.TrimPrefix(strings.TrimSpace(entry), "- "), "'")

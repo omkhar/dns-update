@@ -1,0 +1,38 @@
+---
+name: Generate SBOM
+description: >-
+  Hold the pin outside the workflow files,
+  so that the token of a job can merge its update.
+
+inputs:
+  path:
+    description: The `path` input of anchore/sbom-action.
+    required: true
+  format:
+    description: The `format` input of anchore/sbom-action.
+    required: true
+  output-file:
+    description: The `output-file` input of anchore/sbom-action.
+    required: true
+  artifact-name:
+    description: The `artifact-name` input of anchore/sbom-action.
+    required: true
+  upload-artifact:
+    description: The `upload-artifact` input of anchore/sbom-action.
+    required: true
+  upload-release-assets:
+    description: The `upload-release-assets` input of anchore/sbom-action.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Generate SBOM
+      uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56  # v0.24.4
+      with:
+        path: ${{ inputs.path }}
+        format: ${{ inputs.format }}
+        output-file: ${{ inputs.output-file }}
+        artifact-name: ${{ inputs.artifact-name }}
+        upload-artifact: ${{ inputs.upload-artifact }}
+        upload-release-assets: ${{ inputs.upload-release-assets }}

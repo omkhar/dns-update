@@ -66,7 +66,7 @@ jobs:
           # A build publishes a release. A test compares the patterns with those workflows.
           build_files='^(go\.mod|go\.sum|docs/dns-update\.1|config\.example\.json)$'
           build_files+='|^cloudflare\.token\.example$|^(cmd|internal|debian|packaging|deploy)/'
-          build_files+='|^\.github/actions/setup-go/'
+          build_files+='|^\.github/actions/(checkout|setup-go)/'
           zizmor_files='^\.github/(actions/|(dependabot|zizmor)\.yml$)'
           build=false
           if grep -v '\.md$' <<<"${files}" | grep -E "${build_files}" >/dev/null; then

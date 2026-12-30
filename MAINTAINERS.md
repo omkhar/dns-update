@@ -48,18 +48,17 @@ A merge with that token starts no push workflow. Thus the last job starts each
 workflow that a push to `main` starts. It starts `Build Binaries` and `zizmor`
 only for their own paths. A test compares the lists.
 
-That token cannot merge a change to a workflow file. Thus most action pins are
-in `.github/actions`. These pins stay in the workflow files, and a maintainer
-merges their updates:
+That token cannot merge a change to a workflow file. Thus all action pins are
+in `.github/actions`. A test makes sure that no workflow file holds a pin of an
+external action.
 
-- `ossf/scorecard-action`, `actions/checkout`, `actions/upload-artifact`, and
-  `github/codeql-action`. The Scorecard service accepts results only from a job
-  that uses these actions directly.
-- `actions/attest`, `actions/attest-build-provenance`, and
-  `anchore/sbom-action`. They make the release attestations.
+The Scorecard service accepts results only from a job that uses its actions
+directly. Thus the `Scorecard` workflow does not publish its results. It sends
+them only to code scanning.
 
-Dependabot puts these pins in the `workflow-files` group. Thus they do not
-delay the other updates.
+A pull request does not run `actions/attest`,
+`actions/attest-build-provenance`, or `anchore/sbom-action`. Examine the first
+release after an update of these pins.
 
 ## Review Flow
 

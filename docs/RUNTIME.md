@@ -21,7 +21,7 @@ GitHub Actions uses these runner images:
 - macOS 26
 - Windows Server 2025
 
-The workflows pin each external action to a full commit SHA.
+The files in `.github/actions` pin each external action to a full commit SHA.
 The workflows also pin deterministic integration containers to multi-platform image digests.
 
 The workflows install these tool versions:
