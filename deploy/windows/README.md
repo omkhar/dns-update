@@ -13,6 +13,8 @@ The scheduled task can then read the token.
 The helper scripts in this directory:
 
 - register a recurring scheduled task that runs as `SYSTEM`
+- copy the task wrapper to the directory of the binary and lock it down to
+  `SYSTEM` and local Administrators
 - invoke `dns-update` with a config file path
 - pass the Cloudflare token path and timeout through environment variables
 - lock the token file and its dedicated credentials directory down to explicit
@@ -22,6 +24,7 @@ The helper scripts in this directory:
 Suggested installed layout:
 
 - `C:\Program Files\dns-update\dns-update.exe`
+- `C:\Program Files\dns-update\invoke-dns-update.ps1` (the helper installs it)
 - `C:\ProgramData\dns-update\config.json`
 - `C:\ProgramData\dns-update\credentials\cloudflare.token`
 - `C:\ProgramData\dns-update\dns-update.log`
@@ -47,6 +50,10 @@ The task starts after it misses a scheduled start.
 The task has a 10-minute execution limit.
 
 `invoke-dns-update.ps1` is the task action wrapper.
+The helper copies it to the directory of `-BinaryPath`. The task runs that copy.
+You can remove the unpacked archive after registration.
+Keep the binary in a directory that only administrators can change.
+To update an older installation, run the registration helper from the new release again.
 Its path parameters are mandatory.
 It passes the config, token, and timeout to `dns-update`.
 It appends output and the exit code to the configured log.

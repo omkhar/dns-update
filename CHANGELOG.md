@@ -13,6 +13,10 @@ All notable public releases of `dns-update` are documented in this file.
   direct `dpkg-deb` path. Tagged release packages do not change.
 - Moves the pins of the `slopgate` check to `.github/actions/slopgate/action.yml`
   and changes slopgate to 2.1.0.
+- Installs the Windows task wrapper beside the binary, with access for `SYSTEM`
+  and local Administrators only. The scheduled task no longer runs the wrapper
+  from the unpacked release archive. To update an existing Windows task, run
+  `register-scheduled-task.ps1` from this release again.
 
 ## 1.4.4 - 2026-07-01
 
