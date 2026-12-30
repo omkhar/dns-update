@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -371,6 +372,108 @@ func TestWorkflowGoSetupRequiresLatestPatchOfGoModMinor(t *testing.T) {
 				t.Fatal("validateWorkflowGoSetup accepted a Go setup that does not track the latest patch release")
 			}
 		})
+	}
+}
+
+func TestWorkflowGoSetupChecksRepositoryAction(t *testing.T) {
+	workflow := "jobs:\n  test:\n    runs-on: ubuntu-24.04\n    steps:\n" + goVersionResolverStep +
+		"      - name: Set up Go\n        uses: $/.github/actions/setup-go\n        with:\n          go-version: ${{ steps.go-version.outputs.range }}\n"
+	action := "runs:\n  using: composite\n  steps:\n    - name: Set up Go\n" +
+		"      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0\n      with:\n" +
+		"        check-latest: true\n        go-version: ${{ inputs.go-version }}\n"
+	for _, content := range []string{workflow, action} {
+		if err := validateWorkflowGoSetup(content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, content := range map[string]string{
+		"workflow with a fixed version":  strings.Replace(workflow, "${{ steps.go-version.outputs.range }}", "1.26.10", 1),
+		"workflow without the resolver":  strings.Replace(workflow, goVersionResolverStep, "", 1),
+		"workflow with the version file": workflow + "          go-version-file: go.mod\n",
+		"action with a fixed version":    strings.Replace(action, "${{ inputs.go-version }}", "1.26.10", 1),
+		"action without check-latest":    strings.Replace(action, "        check-latest: true\n", "", 1),
+		"action with the version file":   action + "        go-version-file: go.mod\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := validateWorkflowGoSetup(content); err == nil {
+				t.Fatal("validateWorkflowGoSetup accepted a Go setup that does not track the latest patch release")
+			}
+		})
+	}
+}
+
+// TestDependabotMergeStartsMainWorkflows checks the job that takes the place of a push.
+// A merge with the token of a job starts no push workflow.
+func TestDependabotMergeStartsMainWorkflows(t *testing.T) {
+	folder := filepath.Join(repoRoot(t), ".github", "workflows")
+	merge := strings.ReplaceAll(mustReadContractPath(t, filepath.Join(folder, "dependabot-auto-merge.yml")), "\r\n", "\n")
+	list := regexp.MustCompile(`(?m)^ +workflows=\(([^)]*)\)$`).FindStringSubmatch(merge)
+	if list == nil {
+		t.Fatal("dependabot-auto-merge.yml has no workflow list")
+	}
+	started := strings.Fields(list[1])
+	pathPattern := func(name string) *regexp.Regexp {
+		var pattern strings.Builder
+		for _, part := range regexp.MustCompile(`(?m)^ +`+name+`\+?='([^']+)'$`).FindAllStringSubmatch(merge, -1) {
+			pattern.WriteString(part[1])
+		}
+		if pattern.Len() == 0 {
+			t.Fatalf("dependabot-auto-merge.yml has no pattern %s", name)
+		}
+		return regexp.MustCompile(pattern.String())
+	}
+	patterns := map[string]*regexp.Regexp{
+		"build-binaries.yml": pathPattern("build_files"),
+		"zizmor.yml":         pathPattern("zizmor_files"),
+	}
+
+	pushToMain := regexp.MustCompile(`(?m)^  push:\n    branches:\n      - main\n(?:    paths:\n((?:      - .+\n)+))?`)
+	files, err := filepath.Glob(filepath.Join(folder, "*.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var onPush []string
+	for _, file := range files {
+		name := filepath.Base(file)
+		content := strings.ReplaceAll(mustReadContractPath(t, file), "\r\n", "\n")
+		push := pushToMain.FindStringSubmatch(content)
+		if push == nil {
+			// The release workflow starts on a tag only.
+			if strings.Contains(content, "\n  push:") && name != "release.yml" {
+				t.Errorf("%s has a push trigger that this test cannot read", name)
+			}
+			continue
+		}
+		if !strings.Contains(content, "\n  workflow_dispatch:\n") {
+			t.Errorf("%s has no workflow_dispatch, so a Dependabot merge cannot start it", name)
+		}
+		if push[1] == "" {
+			onPush = append(onPush, name)
+			continue
+		}
+		pattern, ok := patterns[name]
+		if !ok {
+			t.Errorf("%s has a path filter that dependabot-auto-merge.yml does not know", name)
+			continue
+		}
+		for _, entry := range strings.Split(strings.TrimSpace(push[1]), "\n") {
+			glob := strings.Trim(strings.TrimPrefix(strings.TrimSpace(entry), "- "), "'")
+			// The token cannot merge a workflow file. grep removes the Markdown files.
+			if glob == "!**/*.md" || strings.HasPrefix(glob, ".github/workflows/") {
+				continue
+			}
+			if sample := strings.ReplaceAll(glob, "**", "a/b"); !pattern.MatchString(sample) {
+				t.Errorf("a merge that changes %s does not start %s", sample, name)
+			}
+		}
+		if pattern.MatchString("docs/RUNTIME.md") || pattern.MatchString("SECURITY.md") {
+			t.Errorf("a merge that changes only a document starts %s", name)
+		}
+	}
+	slices.Sort(started)
+	slices.Sort(onPush)
+	if !slices.Equal(started, onPush) {
+		t.Errorf("a Dependabot merge starts %v, a push to main starts %v", started, onPush)
 	}
 }
 
@@ -1151,7 +1254,8 @@ func validateWorkflowActionPins(actions []workflowAction) error {
 
 // validateWorkflowGoSetup requires each actions/setup-go step to install the
 // latest patch release of the go.mod minor version. The step must follow the
-// canonical resolver step in the same job.
+// canonical resolver step in the same job. The setup-go action of this
+// repository sets check-latest and passes on the version that a job gives it.
 func validateWorkflowGoSetup(content string) error {
 	mappings, err := workflowMappings(content)
 	if err != nil {
@@ -1183,6 +1287,7 @@ func validateWorkflowGoSetup(content string) error {
 			current.with[mapping.key] = workflowScalar(mapping.value)
 		}
 	}
+	inComposite := regexp.MustCompile(`(?m)^runs:`).MatchString(content)
 	resolvers := 0
 	resolvedJobs := make(map[string]bool)
 	for _, current := range steps {
@@ -1190,7 +1295,15 @@ func validateWorkflowGoSetup(content string) error {
 			resolvers++
 			resolvedJobs[current.job] = true
 		}
-		if !strings.HasPrefix(current.uses, "actions/setup-go@") {
+		repositoryAction := current.uses == "$/.github/actions/setup-go"
+		if !repositoryAction && !strings.HasPrefix(current.uses, "actions/setup-go@") {
+			continue
+		}
+		if inComposite {
+			if _, ok := current.with["go-version-file"]; ok || repositoryAction ||
+				current.with["go-version"] != "${{ inputs.go-version }}" || current.with["check-latest"] != "true" {
+				return fmt.Errorf("line %d must pass on the go-version input and set check-latest to true", current.number)
+			}
 			continue
 		}
 		if !resolvedJobs[current.job] {
@@ -1199,7 +1312,8 @@ func validateWorkflowGoSetup(content string) error {
 		if _, ok := current.with["go-version-file"]; ok {
 			return fmt.Errorf("line %d uses go-version-file, which pins the exact go.mod patch release", current.number)
 		}
-		if current.with["go-version"] != "${{ steps.go-version.outputs.range }}" || current.with["check-latest"] != "true" {
+		if current.with["go-version"] != "${{ steps.go-version.outputs.range }}" ||
+			(!repositoryAction && current.with["check-latest"] != "true") {
 			return fmt.Errorf("line %d must set go-version to the resolver range and check-latest to true", current.number)
 		}
 	}

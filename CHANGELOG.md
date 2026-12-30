@@ -4,6 +4,11 @@ All notable public releases of `dns-update` are documented in this file.
 
 ## Unreleased
 
+- Merges Dependabot updates with the token of the job, not with a GitHub App
+  key. Most action pins move to `.github/actions`, because that token cannot
+  merge a change to a workflow file. After a merge, the workflow starts the
+  workflows that a push to `main` starts.
+
 ## 1.4.5 - 2026-12-29
 
 - Adds the `Build Binaries` workflow. Each push to `main` that changes a shipped

@@ -34,11 +34,10 @@ jobs:
           echo "range=~$go_version" >> "$GITHUB_OUTPUT"
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           cache: true
           go-version: ${{ steps.go-version.outputs.range }}
-          check-latest: true
           cache-dependency-path: |
             go.mod
             go.sum
@@ -76,11 +75,10 @@ jobs:
           echo "range=~$go_version" >> "$GITHUB_OUTPUT"
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           cache: true
           go-version: ${{ steps.go-version.outputs.range }}
-          check-latest: true
           cache-dependency-path: |
             go.mod
             go.sum

@@ -17,6 +17,7 @@ name: Build Binaries
       - config.example.json
       - cloudflare.token.example
       - .github/workflows/build-binaries.yml
+      - .github/actions/setup-go/**
       - '!**/*.md'
   schedule:
     - cron: '17 6 * * 1'
@@ -52,11 +53,10 @@ jobs:
           echo "range=~$go_version" >> "$GITHUB_OUTPUT"
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           cache: false
           go-version: ${{ steps.go-version.outputs.range }}
-          check-latest: true
           cache-dependency-path: |
             go.mod
             go.sum

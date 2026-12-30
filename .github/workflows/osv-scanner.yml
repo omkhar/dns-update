@@ -42,8 +42,7 @@ jobs:
 
       - name: Scan pull request base
         if: ${{ github.event_name == 'pull_request' }}
-        # yamllint disable-line rule:line-length
-        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428  # v2.8.1
+        uses: $/.github/actions/osv-scanner
         continue-on-error: true
         with:
           scan-args: |-
@@ -59,8 +58,7 @@ jobs:
 
       - name: Scan pull request head
         if: ${{ github.event_name == 'pull_request' }}
-        # yamllint disable-line rule:line-length
-        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428  # v2.8.1
+        uses: $/.github/actions/osv-scanner
         continue-on-error: true
         with:
           scan-args: |-
@@ -71,8 +69,7 @@ jobs:
 
       - name: Report pull request vulnerabilities
         if: ${{ github.event_name == 'pull_request' }}
-        # yamllint disable-line rule:line-length
-        uses: google/osv-scanner-action/osv-reporter-action@b063649de1d90608953d3544d68935524358a428  # v2.8.1
+        uses: $/.github/actions/osv-reporter
         with:
           scan-args: |-
             --output=results.sarif
@@ -83,8 +80,7 @@ jobs:
 
       - name: Scan repository
         if: ${{ github.event_name != 'pull_request' }}
-        # yamllint disable-line rule:line-length
-        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428  # v2.8.1
+        uses: $/.github/actions/osv-scanner
         continue-on-error: true
         with:
           scan-args: |-
@@ -95,8 +91,7 @@ jobs:
 
       - name: Report repository vulnerabilities
         if: ${{ github.event_name != 'pull_request' }}
-        # yamllint disable-line rule:line-length
-        uses: google/osv-scanner-action/osv-reporter-action@b063649de1d90608953d3544d68935524358a428  # v2.8.1
+        uses: $/.github/actions/osv-reporter
         with:
           scan-args: |-
             --output=results.sarif

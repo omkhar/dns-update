@@ -11,7 +11,7 @@ The `go` directive in `go.mod` is the source for the Go version.
 It sets the minimum Go version.
 CI installs the latest patch release of that Go minor version.
 Each workflow job resolves the `go` directive to a SemVer tilde range before `actions/setup-go` runs.
-Then `actions/setup-go` uses `check-latest` to install the newest release in that range.
+Then `actions/setup-go` in `.github/actions/setup-go` uses `check-latest` to install the newest release in that range.
 Thus, a new Go patch release that fixes a standard-library vulnerability needs no repository change.
 Use the latest patch release of the same Go minor version for local builds and release builds.
 
