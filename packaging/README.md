@@ -179,20 +179,35 @@ revision, in the control file and the file name. It forces the direct
 `dpkg-deb` path. Without it, `build-deb.sh` keeps the `<version>-<revision>`
 form from `debian/changelog`.
 
-To rebuild an already tagged release from the GitHub-hosted builder, run the
-`Release` workflow manually and pass the existing tag plus
+GitHub locks each published release since v1.4.0. Nobody can replace the files of a
+locked release, and the workflow stops before it deletes one. To correct such a
+release, make a new version tag.
+
+When a tag has no release, a draft release, or a release without this lock, run the
+`Release` workflow manually. Pass the existing tag plus
 `rebuild_existing_release=true`. For example:
 
 ```sh
-gh workflow run release.yml --ref main \
-  -f release_tag=v1.4.5 \
+gh workflow run release.yml --ref vX.Y.Z \
+  -f release_tag=vX.Y.Z \
   -f rebuild_existing_release=true
 ```
 
+The release job runs only on a version tag. Name the same tag in `--ref` and in `release_tag`.
 That manual rebuild path checks out the requested tag. The workflow then builds. Prefer a
 new release tag when you need tag-aligned provenance for a public reissue.
 An older tag rebuild does not change GitHub's Latest release.
 It changes this label only when that tag is still the newest version.
+
+To verify a downloaded file of a release, name the workflow and the tag. The
+repository alone is not sufficient, because it accepts each workflow and branch:
+
+```sh
+gh attestation verify dns-update_1.4.5-1_amd64.deb \
+  --repo omkhar/dns-update \
+  --signer-workflow omkhar/dns-update/.github/workflows/release.yml \
+  --source-ref refs/tags/v1.4.5
+```
 
 Build the full unsigned local release asset set with:
 

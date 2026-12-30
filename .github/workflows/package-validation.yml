@@ -23,9 +23,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
+        uses: $/.github/actions/checkout
 
       - name: Resolve Go version
         id: go-version
@@ -36,11 +34,10 @@ jobs:
           echo "range=~$go_version" >> "$GITHUB_OUTPUT"
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           cache: true
           go-version: ${{ steps.go-version.outputs.range }}
-          check-latest: true
           cache-dependency-path: |
             go.mod
             go.sum
@@ -84,9 +81,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
+        uses: $/.github/actions/checkout
 
       - name: Resolve Go version
         id: go-version
@@ -97,11 +92,10 @@ jobs:
           echo "range=~$go_version" >> "$GITHUB_OUTPUT"
 
       - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        uses: $/.github/actions/setup-go
         with:
           cache: true
           go-version: ${{ steps.go-version.outputs.range }}
-          check-latest: true
           cache-dependency-path: |
             go.mod
             go.sum

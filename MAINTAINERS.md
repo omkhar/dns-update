@@ -40,6 +40,26 @@ If you protect `main`, require these checks:
 - Keep `CHANGELOG.md`, `debian/changelog`, and `packaging/rpm/dns-update.spec`
   aligned before you cut a release tag.
 
+## Dependabot Updates
+
+The `Dependabot Auto-Merge` workflow merges a Dependabot pull request after the
+required checks pass. It uses the token of the job, so it needs no stored key.
+A merge with that token starts no push workflow. Thus the last job starts each
+workflow that a push to `main` starts. It starts `Build Binaries` and `zizmor`
+only for their own paths. A test compares the lists.
+
+That token cannot merge a change to a workflow file. Thus all action pins are
+in `.github/actions`. A test makes sure that no workflow file holds a pin of an
+external action.
+
+The Scorecard service accepts results only from a job that uses its actions
+directly. Thus the `Scorecard` workflow does not publish its results. It sends
+them only to code scanning.
+
+A pull request does not run `actions/attest`,
+`actions/attest-build-provenance`, or `anchore/sbom-action`. Examine the first
+release after an update of these pins.
+
 ## Review Flow
 
 - Ask contributors to open one pull request per logical change.

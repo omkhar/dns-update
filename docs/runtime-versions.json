@@ -8,7 +8,6 @@
     "actions/attest",
     "actions/attest-build-provenance",
     "actions/checkout",
-    "actions/create-github-app-token",
     "actions/dependency-review-action",
     "actions/setup-go",
     "actions/upload-artifact",

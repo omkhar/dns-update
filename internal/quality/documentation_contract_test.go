@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -371,6 +372,270 @@ func TestWorkflowGoSetupRequiresLatestPatchOfGoModMinor(t *testing.T) {
 				t.Fatal("validateWorkflowGoSetup accepted a Go setup that does not track the latest patch release")
 			}
 		})
+	}
+}
+
+func TestWorkflowGoSetupChecksRepositoryAction(t *testing.T) {
+	workflow := "jobs:\n  test:\n    runs-on: ubuntu-24.04\n    steps:\n" + goVersionResolverStep +
+		"      - name: Set up Go\n        uses: $/.github/actions/setup-go\n        with:\n          go-version: ${{ steps.go-version.outputs.range }}\n"
+	action := "runs:\n  using: composite\n  steps:\n    - name: Set up Go\n" +
+		"      uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e  # v7.0.0\n      with:\n" +
+		"        check-latest: true\n        go-version: ${{ inputs.go-version }}\n"
+	for _, content := range []string{workflow, action} {
+		if err := validateWorkflowGoSetup(content); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, content := range map[string]string{
+		"workflow with a fixed version":  strings.Replace(workflow, "${{ steps.go-version.outputs.range }}", "1.26.10", 1),
+		"workflow without the resolver":  strings.Replace(workflow, goVersionResolverStep, "", 1),
+		"workflow with the version file": workflow + "          go-version-file: go.mod\n",
+		"action with a fixed version":    strings.Replace(action, "${{ inputs.go-version }}", "1.26.10", 1),
+		"action without check-latest":    strings.Replace(action, "        check-latest: true\n", "", 1),
+		"action with the version file":   action + "        go-version-file: go.mod\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := validateWorkflowGoSetup(content); err == nil {
+				t.Fatal("validateWorkflowGoSetup accepted a Go setup that does not track the latest patch release")
+			}
+		})
+	}
+}
+
+// TestWorkflowFilesHoldNoExternalAction keeps each pin in .github/actions.
+// The token of a job cannot merge a change to a workflow file.
+func TestWorkflowFilesHoldNoExternalAction(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join(repoRoot(t), ".github", "workflows", "*"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("found %d workflow files, error = %v", len(files), err)
+	}
+	for _, file := range files {
+		actions, err := workflowActions(mustReadContractPath(t, file))
+		if err != nil {
+			t.Errorf("%s: %v", filepath.Base(file), err)
+		}
+		for _, action := range actions {
+			t.Errorf("%s uses %s directly, want an action in .github/actions", filepath.Base(file), action.name)
+		}
+	}
+	checkout := mustReadContractFile(t, repoRoot(t), ".github/actions/checkout/action.yml")
+	if !strings.Contains(checkout, "        persist-credentials: false") {
+		t.Error("checkout action does not set persist-credentials to false")
+	}
+}
+
+// TestPublishingWorkflowsRestoreNoCache keeps a cache that another run can write out of a release.
+// zizmor does not follow a `$/` reference, so it cannot see these steps.
+func TestPublishingWorkflowsRestoreNoCache(t *testing.T) {
+	folder := filepath.Join(repoRoot(t), ".github", "workflows")
+	files, err := filepath.Glob(filepath.Join(folder, "*.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	setups := make(map[string]int)
+	for _, file := range files {
+		content := strings.ReplaceAll(mustReadContractPath(t, file), "\r\n", "\n")
+		count, err := checkPublishingCache(content)
+		if err != nil {
+			t.Errorf("%s: %v", filepath.Base(file), err)
+		}
+		setups[filepath.Base(file)] = count
+	}
+	// The check goes by the folder name, so no other action may hold a cache or a Go setup.
+	actions, err := filepath.Glob(filepath.Join(folder, "..", "actions", "*", "action.yml"))
+	if err != nil || len(actions) == 0 {
+		t.Fatalf("found %d actions, error = %v", len(actions), err)
+	}
+	hidden := regexp.MustCompile(`uses: actions/(cache|setup-go)[@/]`)
+	for _, path := range actions {
+		content, folder := mustReadContractPath(t, path), filepath.Base(filepath.Dir(path))
+		if match := hidden.FindStringSubmatch(content); match != nil && match[1] != folder {
+			t.Errorf("action %s holds actions/%s, which the check does not see", folder, match[1])
+		}
+		if folder == "setup-go" && !strings.Contains(content, "        cache: ${{ inputs.cache }}") {
+			t.Error("action setup-go does not pass on its cache input")
+		}
+	}
+	for _, name := range []string{"build-binaries.yml", "release.yml"} {
+		if setups[name] == 0 {
+			t.Errorf("the check found no Go setup in %s, which publishes", name)
+		}
+		content := strings.ReplaceAll(mustReadContractPath(t, filepath.Join(folder, name)), "\r\n", "\n")
+		const disabled = "          cache: false\n"
+		for change, mutant := range map[string]string{
+			"cache: true":       strings.Replace(content, disabled, "          cache: true\n", 1),
+			"no cache input":    strings.Replace(content, disabled, "", 1),
+			"cache action":      strings.Replace(content, "    steps:\n", "    steps:\n      - uses: $/.github/actions/cache\n", 1),
+			"external action":   strings.Replace(content, "    steps:\n", "    steps:\n      - uses: actions/cache/restore@"+strings.Repeat("a", 40)+"\n", 1),
+			"external Go setup": strings.Replace(content, "    steps:\n", "    steps:\n      - uses: actions/setup-go@"+strings.Repeat("a", 40)+"\n", 1),
+		} {
+			if mutant == content {
+				t.Fatalf("%s: the change %q changed nothing", name, change)
+			}
+			if _, err := checkPublishingCache(mutant); err == nil {
+				t.Errorf("%s: the check accepted %q", name, change)
+			}
+		}
+	}
+}
+
+// TestPublishingJobsRunOnlyOnMainOrTag keeps a start by hand on another branch away from the signing identities.
+// A `$/` action comes from the commit that runs, so such a branch would bring its own code.
+func TestPublishingJobsRunOnlyOnMainOrTag(t *testing.T) {
+	for name, want := range map[string]string{
+		"build-binaries.yml": "\n    if: ${{ github.ref == 'refs/heads/main' }}\n",
+		"release.yml":        "\n    if: ${{ startsWith(github.ref, 'refs/tags/v') }}\n",
+	} {
+		content := strings.ReplaceAll(mustReadContractPath(t, filepath.Join(repoRoot(t), ".github", "workflows", name)), "\r\n", "\n")
+		// The one job of each workflow publishes.
+		if _, jobs, _ := strings.Cut(content, "\njobs:\n"); strings.Count(jobs, "\n    runs-on:") != 1 || !strings.Contains(jobs, want) {
+			t.Errorf("%s: want one job, with the condition %q", name, strings.TrimSpace(want))
+		}
+	}
+}
+
+// checkPublishingCache returns the number of Go setups in a workflow that publishes: one that
+// runs on a tag, or that has a job with write access to the contents. Each job of it counts,
+// because one job can build what another job publishes.
+func checkPublishingCache(content string) (int, error) {
+	mappings, err := workflowMappings(content)
+	if err != nil {
+		return 0, err
+	}
+	type step struct{ uses, cache string }
+	var steps []*step
+	publishes := false
+	for _, mapping := range mappings {
+		path, value := mapping.path, workflowScalar(mapping.value)
+		inJob := path[0] == "jobs" && len(path) > 2
+		switch {
+		case inJob && path[2] == "steps" && len(path) == 4:
+			if mapping.sequence {
+				steps = append(steps, &step{})
+			}
+			if mapping.key == "uses" && len(steps) > 0 {
+				steps[len(steps)-1].uses = value
+			}
+		case inJob && path[2] == "steps" && len(path) == 5 && path[3] == "with" && mapping.key == "cache" && len(steps) > 0:
+			steps[len(steps)-1].cache = value
+		case mapping.key == "permissions" && (len(path) == 1 || inJob && len(path) == 3):
+			publishes = publishes || value == "write-all"
+		case mapping.key == "contents" && len(path) > 1 && path[len(path)-2] == "permissions":
+			publishes = publishes || value == "write"
+		case mapping.key == "tags" && len(path) > 1 && path[len(path)-2] == "push":
+			publishes = true
+		}
+	}
+	if !publishes {
+		return 0, nil
+	}
+	setups := 0
+	for _, current := range steps {
+		setup, err := checkStepCache(current.uses, current.cache)
+		if err != nil {
+			return setups, err
+		}
+		if setup {
+			setups++
+		}
+	}
+	return setups, nil
+}
+
+// checkStepCache refuses a cache action, and a Go setup that does not write out `cache: false`.
+func checkStepCache(uses, cache string) (setup bool, err error) {
+	name := strings.TrimPrefix(uses, "$/.github/")
+	name, _, _ = strings.Cut(name, "@")
+	switch {
+	case name == "actions/cache" || strings.HasPrefix(name, "actions/cache/"):
+		return false, fmt.Errorf("a workflow that publishes uses the cache action %s", uses)
+	case name != "actions/setup-go":
+		return false, nil
+	case cache != "false":
+		return true, fmt.Errorf("a workflow that publishes sets up Go with cache %q, want a written false", cache)
+	}
+	return true, nil
+}
+
+// TestDependabotMergeStartsMainWorkflows checks the job that takes the place of a push.
+// A merge with the token of a job starts no push workflow.
+func TestDependabotMergeStartsMainWorkflows(t *testing.T) {
+	folder := filepath.Join(repoRoot(t), ".github", "workflows")
+	merge := strings.ReplaceAll(mustReadContractPath(t, filepath.Join(folder, "dependabot-auto-merge.yml")), "\r\n", "\n")
+	list := regexp.MustCompile(`(?m)^ +workflows=\(([^)]*)\)$`).FindStringSubmatch(merge)
+	if list == nil {
+		t.Fatal("dependabot-auto-merge.yml has no workflow list")
+	}
+	started := strings.Fields(list[1])
+	pathPattern := func(name string) *regexp.Regexp {
+		var pattern strings.Builder
+		for _, part := range regexp.MustCompile(`(?m)^ +`+name+`\+?='([^']+)'$`).FindAllStringSubmatch(merge, -1) {
+			pattern.WriteString(part[1])
+		}
+		if pattern.Len() == 0 {
+			t.Fatalf("dependabot-auto-merge.yml has no pattern %s", name)
+		}
+		return regexp.MustCompile(pattern.String())
+	}
+	patterns := map[string]*regexp.Regexp{
+		"build-binaries.yml": pathPattern("build_files"),
+		"zizmor.yml":         pathPattern("zizmor_files"),
+	}
+
+	pushToMain := regexp.MustCompile(`(?m)^  push:\n    branches:\n      - main\n(?:    paths:\n((?:      - .+\n)+))?`)
+	files, err := filepath.Glob(filepath.Join(folder, "*.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var onPush []string
+	for _, file := range files {
+		name := filepath.Base(file)
+		content := strings.ReplaceAll(mustReadContractPath(t, file), "\r\n", "\n")
+		push := pushToMain.FindStringSubmatch(content)
+		if push == nil {
+			// The release workflow starts on a tag only.
+			if strings.Contains(content, "\n  push:") && name != "release.yml" {
+				t.Errorf("%s has a push trigger that this test cannot read", name)
+			}
+			continue
+		}
+		if !strings.Contains(content, "\n  workflow_dispatch:\n") {
+			t.Errorf("%s has no workflow_dispatch, so a Dependabot merge cannot start it", name)
+		}
+		if push[1] == "" {
+			onPush = append(onPush, name)
+			continue
+		}
+		pattern, ok := patterns[name]
+		if !ok {
+			t.Errorf("%s has a path filter that dependabot-auto-merge.yml does not know", name)
+			continue
+		}
+		if name == "build-binaries.yml" {
+			for _, match := range regexp.MustCompile(`uses: \$/(\.github/actions/[a-z-]+)`).FindAllStringSubmatch(content, -1) {
+				if !strings.Contains(push[1], "- "+match[1]+"/**\n") {
+					t.Errorf("a push that changes %s does not start %s, which uses it", match[1], name)
+				}
+			}
+		}
+		for _, entry := range strings.Split(strings.TrimSpace(push[1]), "\n") {
+			glob := strings.Trim(strings.TrimPrefix(strings.TrimSpace(entry), "- "), "'")
+			// The token cannot merge a workflow file. grep removes the Markdown files.
+			if glob == "!**/*.md" || strings.HasPrefix(glob, ".github/workflows/") {
+				continue
+			}
+			if sample := strings.ReplaceAll(glob, "**", "a/b"); !pattern.MatchString(sample) {
+				t.Errorf("a merge that changes %s does not start %s", sample, name)
+			}
+		}
+		if pattern.MatchString("docs/RUNTIME.md") || pattern.MatchString("SECURITY.md") {
+			t.Errorf("a merge that changes only a document starts %s", name)
+		}
+	}
+	slices.Sort(started)
+	slices.Sort(onPush)
+	if !slices.Equal(started, onPush) {
+		t.Errorf("a Dependabot merge starts %v, a push to main starts %v", started, onPush)
 	}
 }
 
@@ -1151,7 +1416,8 @@ func validateWorkflowActionPins(actions []workflowAction) error {
 
 // validateWorkflowGoSetup requires each actions/setup-go step to install the
 // latest patch release of the go.mod minor version. The step must follow the
-// canonical resolver step in the same job.
+// canonical resolver step in the same job. The setup-go action of this
+// repository sets check-latest and passes on the version that a job gives it.
 func validateWorkflowGoSetup(content string) error {
 	mappings, err := workflowMappings(content)
 	if err != nil {
@@ -1183,6 +1449,7 @@ func validateWorkflowGoSetup(content string) error {
 			current.with[mapping.key] = workflowScalar(mapping.value)
 		}
 	}
+	inComposite := regexp.MustCompile(`(?m)^runs:`).MatchString(content)
 	resolvers := 0
 	resolvedJobs := make(map[string]bool)
 	for _, current := range steps {
@@ -1190,7 +1457,15 @@ func validateWorkflowGoSetup(content string) error {
 			resolvers++
 			resolvedJobs[current.job] = true
 		}
-		if !strings.HasPrefix(current.uses, "actions/setup-go@") {
+		repositoryAction := current.uses == "$/.github/actions/setup-go"
+		if !repositoryAction && !strings.HasPrefix(current.uses, "actions/setup-go@") {
+			continue
+		}
+		if inComposite {
+			if _, ok := current.with["go-version-file"]; ok || repositoryAction ||
+				current.with["go-version"] != "${{ inputs.go-version }}" || current.with["check-latest"] != "true" {
+				return fmt.Errorf("line %d must pass on the go-version input and set check-latest to true", current.number)
+			}
 			continue
 		}
 		if !resolvedJobs[current.job] {
@@ -1199,7 +1474,8 @@ func validateWorkflowGoSetup(content string) error {
 		if _, ok := current.with["go-version-file"]; ok {
 			return fmt.Errorf("line %d uses go-version-file, which pins the exact go.mod patch release", current.number)
 		}
-		if current.with["go-version"] != "${{ steps.go-version.outputs.range }}" || current.with["check-latest"] != "true" {
+		if current.with["go-version"] != "${{ steps.go-version.outputs.range }}" ||
+			(!repositoryAction && current.with["check-latest"] != "true") {
 			return fmt.Errorf("line %d must set go-version to the resolver range and check-latest to true", current.number)
 		}
 	}

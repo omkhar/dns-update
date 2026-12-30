@@ -1,0 +1,19 @@
+---
+name: Report with OSV Scanner
+description: >-
+  Hold the pin outside the workflow files,
+  so that the token of a job can merge its update.
+
+inputs:
+  scan-args:
+    description: The `scan-args` input of google/osv-scanner-action/osv-reporter-action.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Report with OSV Scanner
+      # yamllint disable-line rule:line-length
+      uses: google/osv-scanner-action/osv-reporter-action@b063649de1d90608953d3544d68935524358a428  # v2.8.1
+      with:
+        scan-args: ${{ inputs.scan-args }}
