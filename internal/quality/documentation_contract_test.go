@@ -424,6 +424,124 @@ func TestWorkflowFilesHoldNoExternalAction(t *testing.T) {
 	}
 }
 
+// TestPublishingWorkflowsRestoreNoCache keeps a cache that another run can write out of a release.
+// zizmor does not follow a `$/` reference, so it cannot see these steps.
+func TestPublishingWorkflowsRestoreNoCache(t *testing.T) {
+	folder := filepath.Join(repoRoot(t), ".github", "workflows")
+	files, err := filepath.Glob(filepath.Join(folder, "*.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	setups := make(map[string]int)
+	for _, file := range files {
+		content := strings.ReplaceAll(mustReadContractPath(t, file), "\r\n", "\n")
+		count, err := checkPublishingCache(content)
+		if err != nil {
+			t.Errorf("%s: %v", filepath.Base(file), err)
+		}
+		setups[filepath.Base(file)] = count
+	}
+	// The check goes by the folder name, so no other action may hold a cache or a Go setup.
+	actions, err := filepath.Glob(filepath.Join(folder, "..", "actions", "*", "action.yml"))
+	if err != nil || len(actions) == 0 {
+		t.Fatalf("found %d actions, error = %v", len(actions), err)
+	}
+	hidden := regexp.MustCompile(`uses: actions/(cache|setup-go)[@/]`)
+	for _, path := range actions {
+		content, folder := mustReadContractPath(t, path), filepath.Base(filepath.Dir(path))
+		if match := hidden.FindStringSubmatch(content); match != nil && match[1] != folder {
+			t.Errorf("action %s holds actions/%s, which the check does not see", folder, match[1])
+		}
+		if folder == "setup-go" && !strings.Contains(content, "        cache: ${{ inputs.cache }}") {
+			t.Error("action setup-go does not pass on its cache input")
+		}
+	}
+	for _, name := range []string{"build-binaries.yml", "release.yml"} {
+		if setups[name] == 0 {
+			t.Errorf("the check found no Go setup in %s, which publishes", name)
+		}
+		content := strings.ReplaceAll(mustReadContractPath(t, filepath.Join(folder, name)), "\r\n", "\n")
+		const disabled = "          cache: false\n"
+		for change, mutant := range map[string]string{
+			"cache: true":       strings.Replace(content, disabled, "          cache: true\n", 1),
+			"no cache input":    strings.Replace(content, disabled, "", 1),
+			"cache action":      strings.Replace(content, "    steps:\n", "    steps:\n      - uses: $/.github/actions/cache\n", 1),
+			"external action":   strings.Replace(content, "    steps:\n", "    steps:\n      - uses: actions/cache/restore@"+strings.Repeat("a", 40)+"\n", 1),
+			"external Go setup": strings.Replace(content, "    steps:\n", "    steps:\n      - uses: actions/setup-go@"+strings.Repeat("a", 40)+"\n", 1),
+		} {
+			if mutant == content {
+				t.Fatalf("%s: the change %q changed nothing", name, change)
+			}
+			if _, err := checkPublishingCache(mutant); err == nil {
+				t.Errorf("%s: the check accepted %q", name, change)
+			}
+		}
+	}
+}
+
+// checkPublishingCache returns the number of Go setups in a workflow that publishes: one that
+// runs on a tag, or that has a job with write access to the contents. Each job of it counts,
+// because one job can build what another job publishes.
+func checkPublishingCache(content string) (int, error) {
+	mappings, err := workflowMappings(content)
+	if err != nil {
+		return 0, err
+	}
+	type step struct{ uses, cache string }
+	var steps []*step
+	publishes := false
+	for _, mapping := range mappings {
+		path, value := mapping.path, workflowScalar(mapping.value)
+		inJob := path[0] == "jobs" && len(path) > 2
+		switch {
+		case inJob && path[2] == "steps" && len(path) == 4:
+			if mapping.sequence {
+				steps = append(steps, &step{})
+			}
+			if mapping.key == "uses" && len(steps) > 0 {
+				steps[len(steps)-1].uses = value
+			}
+		case inJob && path[2] == "steps" && len(path) == 5 && path[3] == "with" && mapping.key == "cache" && len(steps) > 0:
+			steps[len(steps)-1].cache = value
+		case mapping.key == "permissions" && (len(path) == 1 || inJob && len(path) == 3):
+			publishes = publishes || value == "write-all"
+		case mapping.key == "contents" && len(path) > 1 && path[len(path)-2] == "permissions":
+			publishes = publishes || value == "write"
+		case mapping.key == "tags" && len(path) > 1 && path[len(path)-2] == "push":
+			publishes = true
+		}
+	}
+	if !publishes {
+		return 0, nil
+	}
+	setups := 0
+	for _, current := range steps {
+		setup, err := checkStepCache(current.uses, current.cache)
+		if err != nil {
+			return setups, err
+		}
+		if setup {
+			setups++
+		}
+	}
+	return setups, nil
+}
+
+// checkStepCache refuses a cache action, and a Go setup that does not write out `cache: false`.
+func checkStepCache(uses, cache string) (setup bool, err error) {
+	name := strings.TrimPrefix(uses, "$/.github/")
+	name, _, _ = strings.Cut(name, "@")
+	switch {
+	case name == "actions/cache" || strings.HasPrefix(name, "actions/cache/"):
+		return false, fmt.Errorf("a workflow that publishes uses the cache action %s", uses)
+	case name != "actions/setup-go":
+		return false, nil
+	case cache != "false":
+		return true, fmt.Errorf("a workflow that publishes sets up Go with cache %q, want a written false", cache)
+	}
+	return true, nil
+}
+
 // TestDependabotMergeStartsMainWorkflows checks the job that takes the place of a push.
 // A merge with the token of a job starts no push workflow.
 func TestDependabotMergeStartsMainWorkflows(t *testing.T) {
