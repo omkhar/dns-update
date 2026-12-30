@@ -506,8 +506,8 @@ If they differ, the run rebuilds `main`.
 Go standard-library fixes then ship without a repository change.
 The workflow runs `go vet ./...` and `go test ./...` before it publishes.
 
-The version has the form `<upstream>+git<YYYYMMDDHHMM>.g<commit>`, for example
-`1.4.4+git202611111235.g6fdd7a9`. `<upstream>` is the `debian/changelog`
+The version has the form `<upstream>+git<YYYYMMDDHHMMSS>.g<commit>`, for example
+`1.4.4+git20261111123534.g6fdd7a9`. `<upstream>` is the `debian/changelog`
 version without the Debian revision, and the timestamp is the UTC commit time.
 A rebuild of an already released commit appends `.<go toolchain>`. dpkg orders
 every build after the `<upstream>-1` package of the same SemVer release.
