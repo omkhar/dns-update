@@ -4,6 +4,8 @@ All notable public releases of `dns-update` are documented in this file.
 
 ## Unreleased
 
+## 1.4.5 - 2026-12-29
+
 - Adds the `Build Binaries` workflow. Each push to `main` that changes a shipped
   input, and a weekly run when the resolved Go toolchain changes, publishes a
   tested, Sigstore-signed `build-<version>` pre-release with Debian packages,
@@ -17,6 +19,7 @@ All notable public releases of `dns-update` are documented in this file.
   and local Administrators only. The scheduled task no longer runs the wrapper
   from the unpacked release archive. To update an existing Windows task, run
   `register-scheduled-task.ps1` from this release again.
+- Refreshes the runtime user-agent and package metadata to `1.4.5`.
 
 ## 1.4.4 - 2026-07-01
 
