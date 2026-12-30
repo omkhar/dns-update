@@ -498,6 +498,7 @@ The shipped inputs are these:
 - The sample config and token files
 
 Dependabot Go module updates therefore cut a new build.
+The `Dependabot Auto-Merge` workflow starts that build after the merge.
 A weekly run compares two Go toolchains.
 The first is the toolchain that `actions/setup-go` resolves.
 The second is the `Go toolchain:` line of the newest build release.
