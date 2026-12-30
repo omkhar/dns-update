@@ -27,6 +27,9 @@ concurrency:
 jobs:
   release:
     name: Build and publish release assets
+    # A `$/` action comes from the commit that runs. A start by hand on another
+    # branch could thus sign with the code of that branch.
+    if: ${{ github.event_name == 'push' || github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:

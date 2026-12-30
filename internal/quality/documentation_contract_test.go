@@ -479,6 +479,21 @@ func TestPublishingWorkflowsRestoreNoCache(t *testing.T) {
 	}
 }
 
+// TestPublishingJobsRunOnlyOnMain keeps a start by hand on another branch away from the release identity.
+// A `$/` action comes from the commit that runs, so such a branch would bring its own code.
+func TestPublishingJobsRunOnlyOnMain(t *testing.T) {
+	for name, want := range map[string]string{
+		"build-binaries.yml": "\n    if: ${{ github.ref == 'refs/heads/main' }}\n",
+		"release.yml":        "\n    if: ${{ github.event_name == 'push' || github.ref == 'refs/heads/main' }}\n",
+	} {
+		content := strings.ReplaceAll(mustReadContractPath(t, filepath.Join(repoRoot(t), ".github", "workflows", name)), "\r\n", "\n")
+		// The one job of each workflow publishes.
+		if _, jobs, _ := strings.Cut(content, "\njobs:\n"); strings.Count(jobs, "\n    runs-on:") != 1 || !strings.Contains(jobs, want) {
+			t.Errorf("%s: want one job, with the condition %q", name, strings.TrimSpace(want))
+		}
+	}
+}
+
 // checkPublishingCache returns the number of Go setups in a workflow that publishes: one that
 // runs on a tag, or that has a job with write access to the contents. Each job of it counts,
 // because one job can build what another job publishes.
