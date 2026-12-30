@@ -479,12 +479,12 @@ func TestPublishingWorkflowsRestoreNoCache(t *testing.T) {
 	}
 }
 
-// TestPublishingJobsRunOnlyOnMain keeps a start by hand on another branch away from the release identity.
+// TestPublishingJobsRunOnlyOnMainOrTag keeps a start by hand on another branch away from the signing identities.
 // A `$/` action comes from the commit that runs, so such a branch would bring its own code.
-func TestPublishingJobsRunOnlyOnMain(t *testing.T) {
+func TestPublishingJobsRunOnlyOnMainOrTag(t *testing.T) {
 	for name, want := range map[string]string{
 		"build-binaries.yml": "\n    if: ${{ github.ref == 'refs/heads/main' }}\n",
-		"release.yml":        "\n    if: ${{ github.event_name == 'push' || github.ref == 'refs/heads/main' }}\n",
+		"release.yml":        "\n    if: ${{ startsWith(github.ref, 'refs/tags/v') }}\n",
 	} {
 		content := strings.ReplaceAll(mustReadContractPath(t, filepath.Join(repoRoot(t), ".github", "workflows", name)), "\r\n", "\n")
 		// The one job of each workflow publishes.

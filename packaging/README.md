@@ -184,15 +184,26 @@ To rebuild an already tagged release from the GitHub-hosted builder, run the
 `rebuild_existing_release=true`. For example:
 
 ```sh
-gh workflow run release.yml --ref main \
+gh workflow run release.yml --ref v1.4.5 \
   -f release_tag=v1.4.5 \
   -f rebuild_existing_release=true
 ```
 
+The release job runs only on a version tag. Name the same tag in `--ref` and in `release_tag`.
 That manual rebuild path checks out the requested tag. The workflow then builds. Prefer a
 new release tag when you need tag-aligned provenance for a public reissue.
 An older tag rebuild does not change GitHub's Latest release.
 It changes this label only when that tag is still the newest version.
+
+To verify a downloaded file of a release, name the workflow and the tag. The
+repository alone is not sufficient, because it accepts each workflow and branch:
+
+```sh
+gh attestation verify dns-update_1.4.5-1_amd64.deb \
+  --repo omkhar/dns-update \
+  --signer-workflow omkhar/dns-update/.github/workflows/release.yml \
+  --source-ref refs/tags/v1.4.5
+```
 
 Build the full unsigned local release asset set with:
 

@@ -27,9 +27,9 @@ concurrency:
 jobs:
   release:
     name: Build and publish release assets
-    # A `$/` action comes from the commit that runs. A start by hand on another
-    # branch could thus sign with the code of that branch.
-    if: ${{ github.event_name == 'push' || github.ref == 'refs/heads/main' }}
+    # A `$/` action comes from the commit that runs. Only an administrator can make
+    # a version tag, so no other branch or commit can sign with this identity.
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
