@@ -17,8 +17,7 @@ if ($IntervalMinutes -lt 1 -or $IntervalMinutes -gt 1439) {
 
 Import-Module ScheduledTasks -ErrorAction Stop | Out-Null
 
-$wrapperPath = Join-Path $PSScriptRoot "invoke-dns-update.ps1"
-$wrapperPath = (Resolve-Path $wrapperPath).Path
+$wrapperSourcePath = (Resolve-Path (Join-Path $PSScriptRoot "invoke-dns-update.ps1")).Path
 $binaryPath = (Resolve-Path $BinaryPath).Path
 $configPath = (Resolve-Path $ConfigPath).Path
 $tokenPath = (Resolve-Path $TokenPath).Path
@@ -26,6 +25,7 @@ $tokenDir = Split-Path -Parent $tokenPath
 $logPath = [System.IO.Path]::GetFullPath($LogPath)
 $powerShellPath = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 $workingDirectory = Split-Path -Parent $binaryPath
+$wrapperPath = Join-Path $workingDirectory "invoke-dns-update.ps1"
 
 $logDir = Split-Path -Parent $logPath
 if ($logDir) {
@@ -69,6 +69,16 @@ Protect-PathAcl -Path $tokenPath
 if ($tokenDir) {
     Protect-PathAcl -Path $tokenDir
 }
+
+# The task runs this copy as SYSTEM. Read the source before the old copy goes,
+# because the two can be the same file. Create a new file, so that no owner or
+# access rule of an old copy stays.
+$wrapperContent = [System.IO.File]::ReadAllBytes($wrapperSourcePath)
+if (Test-Path -LiteralPath $wrapperPath) {
+    Remove-Item -LiteralPath $wrapperPath -Force
+}
+[System.IO.File]::WriteAllBytes($wrapperPath, $wrapperContent)
+Protect-PathAcl -Path $wrapperPath
 
 function New-TaskArguments {
     param(

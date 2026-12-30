@@ -11,6 +11,7 @@ $logPath = Join-Path $tempRoot "dns-update.log"
 $deployRoot = Join-Path $tempRoot "deploy\windows"
 $registerScriptPath = Join-Path $deployRoot "register-scheduled-task.ps1"
 $invokeScriptPath = Join-Path $deployRoot "invoke-dns-update.ps1"
+$installedWrapperPath = Join-Path $tempRoot "invoke-dns-update.ps1"
 
 New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
 New-Item -ItemType Directory -Path $tokenDir -Force | Out-Null
@@ -35,15 +36,17 @@ function ShowTaskState {
     }
 }
 
-function Assert-TokenAcl {
+function Assert-RestrictedAcl {
     param(
         [Parameter(Mandatory = $true)]
-        [string]$Path
+        [string]$Path,
+        [Parameter(Mandatory = $true)]
+        [string]$Description
     )
 
     $acl = Get-Acl -LiteralPath $Path
     if (-not $acl.AreAccessRulesProtected) {
-        throw "token ACL should disable inheritance"
+        throw "$Description ACL should disable inheritance"
     }
 
     $expectedSids = @(
@@ -58,34 +61,7 @@ function Assert-TokenAcl {
     ) | Sort-Object -Unique
 
     if (@(Compare-Object -ReferenceObject $expectedSids -DifferenceObject $actualSids).Count -ne 0) {
-        throw ("unexpected token ACL identities: expected [{0}] got [{1}]" -f ($expectedSids -join ", "), ($actualSids -join ", "))
-    }
-}
-
-function Assert-TokenDirectoryAcl {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$Path
-    )
-
-    $acl = Get-Acl -LiteralPath $Path
-    if (-not $acl.AreAccessRulesProtected) {
-        throw "token parent directory ACL should disable inheritance"
-    }
-
-    $expectedSids = @(
-        [System.Security.Principal.SecurityIdentifier]::new([System.Security.Principal.WellKnownSidType]::LocalSystemSid, $null).Value,
-        [System.Security.Principal.SecurityIdentifier]::new([System.Security.Principal.WellKnownSidType]::BuiltinAdministratorsSid, $null).Value
-    ) | Sort-Object -Unique
-
-    $actualSids = @(
-        $acl.Access |
-            Where-Object { -not $_.IsInherited -and $_.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow } |
-            ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value }
-    ) | Sort-Object -Unique
-
-    if (@(Compare-Object -ReferenceObject $expectedSids -DifferenceObject $actualSids).Count -ne 0) {
-        throw ("unexpected token parent directory ACL identities: expected [{0}] got [{1}]" -f ($expectedSids -join ", "), ($actualSids -join ", "))
+        throw ("unexpected {0} ACL identities: expected [{1}] got [{2}]" -f $Description, ($expectedSids -join ", "), ($actualSids -join ", "))
     }
 }
 
@@ -118,6 +94,7 @@ $configJson = @"
 
 Set-Content -LiteralPath $configPath -Value $configJson -Encoding utf8
 Set-Content -LiteralPath $tokenPath -Value "dummy-token`n" -Encoding utf8
+Set-Content -LiteralPath $installedWrapperPath -Value "exit 99" -Encoding utf8
 
 & $registerScriptPath `
     -TaskName $taskName `
@@ -129,8 +106,12 @@ Set-Content -LiteralPath $tokenPath -Value "dummy-token`n" -Encoding utf8
     -Timeout "30s" `
     -ValidateConfig
 
-Assert-TokenAcl -Path $tokenPath
-Assert-TokenDirectoryAcl -Path $tokenDir
+Assert-RestrictedAcl -Path $tokenPath -Description "token"
+Assert-RestrictedAcl -Path $tokenDir -Description "token parent directory"
+Assert-RestrictedAcl -Path $installedWrapperPath -Description "task wrapper"
+if ((Get-FileHash -LiteralPath $installedWrapperPath).Hash -ne (Get-FileHash -LiteralPath $invokeScriptPath).Hash) {
+    throw "installed task wrapper should match the shipped wrapper"
+}
 
 $taskArguments = (
     Get-ScheduledTask -TaskName $taskName |
@@ -141,6 +122,13 @@ if ($taskArguments -match "ValidateConfig") {
     ShowTaskState
     throw "scheduled task should not keep ValidateConfig in the installed action"
 }
+if (-not $taskArguments.Contains(('-File "{0}"' -f $installedWrapperPath))) {
+    ShowTaskState
+    throw "scheduled task should run the wrapper beside the binary"
+}
+
+# The task must not need the unpacked archive after registration.
+Remove-Item -LiteralPath $deployRoot -Recurse -Force
 
 $initialLastRunTime = (Get-ScheduledTaskInfo -TaskName $taskName).LastRunTime
 
