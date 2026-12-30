@@ -185,7 +185,7 @@ To rebuild an already tagged release from the GitHub-hosted builder, run the
 
 ```sh
 gh workflow run release.yml --ref main \
-  -f release_tag=v1.4.4 \
+  -f release_tag=v1.4.5 \
   -f rebuild_existing_release=true
 ```
 
@@ -324,7 +324,7 @@ Build:
 Override the default version and release if needed:
 
 ```sh
-RPM_VERSION=1.4.4 RPM_RELEASE=1 ./packaging/build-rpm.sh
+RPM_VERSION=1.4.5 RPM_RELEASE=1 ./packaging/build-rpm.sh
 ```
 
 Build both formats in one pass:
@@ -402,14 +402,14 @@ Verify an artifact with:
 ```sh
 SIGSTORE_CERTIFICATE_IDENTITY=dns-update@omkhar.net \
 SIGSTORE_OIDC_ISSUER=https://accounts.google.com \
-./packaging/verify-artifacts.sh out/packages/deb/amd64/dns-update_1.4.4-1_amd64.deb
+./packaging/verify-artifacts.sh out/packages/deb/amd64/dns-update_1.4.5-1_amd64.deb
 ```
 
 Or with a key:
 
 ```sh
 COSIGN_KEY=cosign.pub \
-./packaging/verify-artifacts.sh out/packages/rpm/amd64/dns-update-1.4.4-1.x86_64.rpm
+./packaging/verify-artifacts.sh out/packages/rpm/amd64/dns-update-1.4.5-1.x86_64.rpm
 ```
 
 Validate the expected payload layout of built archives and packages with:
